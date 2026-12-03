@@ -131,7 +131,7 @@ if (!empty($files)) {
 function getFreeDates($object) {
     $filePath = __DIR__ . "/booking_files/{$object}.csv";
     if (!file_exists($filePath)) {
-        return ["error" => "Файл бронирования не найден", "has_free_dates" => false];
+        return ["error" => "Файл бронирования не найден", "has_free_dates" => false, "dates" => ""];
     }
 
     $bookedPeriods = [];
@@ -145,7 +145,7 @@ function getFreeDates($object) {
 
         if ($checkInIndex === false || $checkOutIndex === false) {
             fclose($handle);
-            return ["error" => "Не найдены столбцы 'Заезд' и 'Выезд'", "has_free_dates" => false];
+            return ["error" => "Не найдены столбцы 'Заезд' и 'Выезд'", "has_free_dates" => false, "dates" => ""];
         }
 
         while (($row = fgetcsv($handle, 0, ",")) !== false) {
@@ -252,7 +252,9 @@ if ($selectedObject) {
     $freeDatesInfo = getFreeDates($selectedObject);
 }
 
-if ($selectedObject && !$messageText && $freeDatesInfo['has_free_dates']) {
+// Формируем текст сообщения всегда, когда выбран объект и текст ещё не введён.
+// Если свободных дат нет — блок с датами просто не добавляется.
+if ($selectedObject && !$messageText) {
     $objectData = [
         'halo_title' => [
             'line1' => 'Аренда квартиры в новом комплексе Halo Title в 400м от пляжа Най Янг',
@@ -271,20 +273,25 @@ if ($selectedObject && !$messageText && $freeDatesInfo['has_free_dates']) {
         $line2 = $objectData[$selectedObject]['line2'];
         $line3 = $objectData[$selectedObject]['line3'];
 
+        $datesBlock = '';
+        if ($freeDatesInfo['has_free_dates']) {
+            $datesBlock = "СВОБОДНЫЕ ДЛЯ БРОНИРОВАНИЯ ДАТЫ (ближайшие 3 месяца):\n\n" .
+                          "{$freeDatesInfo['dates']}\n\n";
+        }
+
         $messageText = (
             "{$line1}\n" .
             "{$line2}\n" .
             "{$line3}\n\n" .
             "В квартире есть всё для комфортного проживания и даже больше кофемашина, удобный топпер на кровать, Wi-Fi, стиральная машина и пр.\n\n" .
             "🗝️Собственник!\n\n" .
-//             "СВОБОДНЫЕ ДЛЯ БРОНИРОВАНИЯ ДАТЫ (ближайшие 3 месяца):\n\n" .
-             "Свободна.\n\n" .
-//            "{$freeDatesInfo['dates']}\n\n" .
+            $datesBlock .
             "⚠️Пишите свои даты в ЛС."
         );
     } else {
         // fallback: использовать имя объекта в сообщении
-        $messageText = "Объект: {$objects[$selectedObject]}\n\nСвободные даты:\n{$freeDatesInfo['dates']}";
+        $fallbackDates = $freeDatesInfo['has_free_dates'] ? "\n{$freeDatesInfo['dates']}" : '';
+        $messageText = "Объект: {$objects[$selectedObject]}\n\nСвободные даты:{$fallbackDates}";
     }
 }
 
@@ -648,15 +655,15 @@ if ($action === 'send' && !empty($selectedChannels) && !empty($messageText)) {
                             </div>
 
                             <?php if (!$freeDatesInfo['has_free_dates'] && $selectedObject): ?>
-                                <div class="no-free-dates">
-                                    <strong>🚫 Нет свободных дат для бронирования от 3 ночей</strong><br>
-                                    Для объекта "<?= htmlspecialchars($objects[$selectedObject] ?? $selectedObject) ?>" нет свободных дат для бронирования на ближайшие 3 месяца (минимально 3 ночи).
+                                <div class="alert alert-warning">
+                                    <strong>ℹ️ Свободных дат от 3 ночей нет</strong><br>
+                                    Сообщение будет отправлено без блока со свободными датами. Рассылка доступна.
                                 </div>
                             <?php endif; ?>
 
                             <div class="row">
                                 <div class="col-12">
-                                    <button type="button" class="btn btn-primary btn-lg w-100" id="sendButton" <?= !$freeDatesInfo['has_free_dates'] ? 'disabled' : '' ?>>
+                                    <button type="button" class="btn btn-primary btn-lg w-100" id="sendButton">
                                         📢 Отправить в выбранные каналы (<?= count($channelsData) ?>)
                                     </button>
                                 </div>
